@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { channelRow } from '../public/model.js';
-import {searchPersian} from './persian.js';
+import {searchPersian} from '../lib/persian.js';
 const base='https://telegramchannels.io/api/v1';
 const cache=new Map();
 const ttl=10*60_000;
