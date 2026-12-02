@@ -1,24 +1,33 @@
-# Telegram Sports Finder — v0.2.0
+# Telegram Finder
 
-A dependency-free Node.js 22 dashboard for research into public Telegram sports channels. Persian interface with Persian and English keywords, strict membership > 15,000, language filters, single-keyword pagination, bounded batch discovery (10 terms per run), keyword attribution, unique-channel merging, optional public-preview checks, and CSV/JSON export. No Telegram login, no private channels, no messaging, no database.
+Dependency-free Node.js dashboard for public Telegram channel research, with a Persian interface, language filters, a strict subscriber threshold above 15,000, deduplicated results, and CSV/JSON export.
+
+## Search
+
+- Any keyword can be searched; broad sports and film searches expand to related terms. Persian discovery also uses English terms to find channels described in English by the index. The selected channel-language filter applies to every query.
+- Each query advances through its available catalog pages, including pages where every record is filtered out. Requests are sequential and can be stopped between pages, then resumed.
+- The interface reports scanned records, unique eligible channels, and records excluded by subscriber count or language. Record counts may include the same channel encountered across multiple queries.
+- Each query is bounded to 34 pages of 30 records. If the reported total exceeds that bound, the result is explicitly marked incomplete.
+- Results and the next query/page are checkpointed in the current tab's session storage. Refresh restores them; enter the access key again and select Continue. Access keys and Telegram post bodies are never saved in the checkpoint. Storage being unavailable does not prevent searching.
 
 ## Run locally
 
-Node.js 22 is required. `npm start` serves the dashboard on `http://127.0.0.1:3000` (override `PORT` if needed). No install or package download is required. `npm test` runs automated tests with mocked upstream responses and sample HTML. Local access is loopback-only.
+Use Node.js 22. `npm start` serves the dashboard on `http://127.0.0.1:3000`; `PORT` overrides the port. No dependency installation is required. `npm test` runs the test suite. The local server listens on loopback only.
 
-## Deploy on Vercel
+## Hosted access
 
-Use a new project and a hosting plan compatible with your usage. Configure `APP_ACCESS_KEY` as a strong random secret in both Preview and Production environments. Do not put secrets in GitHub. The hosted APIs fail closed without a configured key. The UI requests the key for API access. No existing project is modified. Git-based deployment requires an authorized repository and team. The free Vercel Hobby plan is for personal, non-commercial use only. Verify current hosting terms before deployment.
+Configure `APP_ACCESS_KEY` in hosting. Hosted API requests fail closed without it. The interface sends the supplied key in a request header. Do not commit access keys. The existing project is deployed from its GitHub main branch to Vercel.
 
-## Data quality and limits
+## Data quality
 
-- Discovery is through TGDirectory, not an exhaustive Telegram search. Membership and initial activity statistics are provider-reported and may be stale. The live provider response schema has not been verified in this environment because external DNS is unavailable.
-- Initial daily-likely status means at least seven posts per week, a last post within 24 hours, and a stats update within 48 hours; it is not proof of daily posting.
-- Optional verification requests the channel's public `t.me/s/username` preview. The parser requires matching channel handles and explicit post timestamps. It checks the seven preceding complete UTC calendar days; a missing date remains unknown because public previews are limited. Ads are evaluated from available post text and links using deterministic keyword patterns. No matches in a sample do not prove a channel is ad-free. Image/video ads, obfuscated links, inaccessible previews and older posts may be missed. No post bodies are stored or exported. Review results manually when needed.
-- Provider requests are bounded, cached best-effort, and stop on rate limits. Batch discovery processes at most 10 terms per run, one page per term. Bulk preview verification is capped at 10 visible channels per run. No bypass, unlimited background crawler, or paid requests. Respect applicable provider and Telegram terms; pause if rate limited.
-- Automated tests cover membership filtering, activity calculations, sample date handling, betting patterns, CSV escaping and mocked API behavior. Live network integration and actual Vercel deployment remain unverified. Local static HTTP response and API validation have been smoke-tested.
+Discovery uses the public tgden catalog, not an exhaustive Telegram search. Subscriber counts, category assignments, language labels and average posting rates are provider estimates and may be stale or incorrect. Search matches require manual relevance review.
 
-Provider documentation: https://telegramchannels.io/developers
+Average posts per day does not establish recent activity or posting on every day. Optional verification inspects the public `t.me/s/username` preview and requires matching handles and post timestamps. It looks for posts in each of the seven preceding complete UTC calendar days; missing dates remain unknown because previews are limited.
 
-## General search (v0.5)
-The search now queries the documented tgden REST catalog for any topic, in any supported script. Each page scans up to 30 indexed records, applies the public-channel, >15,000 subscriber and selected language filters, and returns the raw count separately. A maximum of 34 pages is available. Indexed counts and average posts/day are estimates; public Telegram previews remain an optional separate audit. No Telegram user credentials are required. The index does not cover all Telegram channels. Provider docs: https://glama.ai/mcp/servers/JustJuice55/tgden-api
+Betting detection uses deterministic text and link patterns. A sample without detected signals does not establish that the channel has no betting advertisements. Image/video advertisements and older posts may be missed. Bulk verification processes up to ten previously unchecked visible channels; subsequent batches advance to unchecked channels. Individual row actions can repeat a check.
+
+Rate limits stop the scan; existing results and the pending page are retained. A resumed request does not bypass provider limits.
+
+## Verification
+
+The automated suite covers strict member and language filtering, exclusion counts, pagination past empty filtered pages, bilingual query expansion, preview date windows, betting patterns, CSV escaping and access validation. Live browser checks verified authenticated sports and film searches and checkpoint recovery after refresh. Actual result counts change with the provider's catalog.
