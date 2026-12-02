@@ -5,7 +5,7 @@
 <title>Sports Finder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=4"><script type="module" src="/app.js?v=5"></script>
+<link rel="stylesheet" href="/style.css?v=6"><script type="module" src="/app.js?v=6"></script>
 </head>
 <body>
 <div class="shell">
@@ -20,7 +20,7 @@
   </nav>
   <div class="sidebar-foot">
     <div class="side-note"><span class="side-note-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg></span><strong data-i18n="sideTitle"></strong><p data-i18n="sideDesc"></p></div>
-    <span class="version" dir="ltr"><span></span> SPORTS FINDER / 05</span>
+    <span class="version" dir="ltr"><span></span> SPORTS FINDER / 06</span>
   </div>
 </aside>
 <main id="overview">
@@ -35,7 +35,7 @@
   <section class="panel discovery" id="discovery">
     <div class="panel-heading"><span class="heading-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></span><div><h2 data-i18n="discoverTitle"></h2><p data-i18n="discoverHint"></p></div></div>
     <form id="searchForm"><label class="field keyword-field"><span id="keywordLabel"></span><input id="q" maxlength="100" required></label><label class="field"><span id="langLabel"></span><select id="lang"></select></label><label class="field"><span id="accessLabel"></span><input id="access" type="password" autocomplete="off"></label><button id="search" class="primary" type="submit"></button></form>
-    <p id="searchStatus" class="search-status" role="status" aria-live="polite"></p>
+    <div class="scan-options"><label><input type="checkbox" id="expandSearch" checked><span data-i18n="expandSearch"></span></label><span data-i18n="expandHint"></span><button type="button" id="stopScan" disabled data-i18n="stopScan"></button></div><p id="searchStatus" class="search-status" role="status" aria-live="polite"></p>
     <details class="batch"><summary id="batchTitle"></summary><p id="batchHint" class="note"></p><label for="batchWords" id="batchLabel"></label><textarea id="batchWords" rows="4" maxlength="1200"></textarea><div class="toolbar"><button id="batchStart" class="primary" type="button"></button><button id="stop" type="button" disabled></button></div></details>
   </section>
   <section class="panel results" id="results">
