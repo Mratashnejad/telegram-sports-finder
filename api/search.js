@@ -22,9 +22,17 @@ export default async function handler(req,res){
  if(!q||q.length>100||!['','fa','en','ru','ar','tr','de','es','fr','hy'].includes(lang)||!Number.isInteger(page)||page<1||page>MAX_PAGE)return res.status(400).json({error:'invalid'});
  try{
   const data=await catalog(q,page);
-  const rows=[...new Map(data.items.map(x=>mapCatalogItem(x,lang)).filter(Boolean).map(x=>[x.username.toLowerCase(),x])).values()].sort((a,b)=>b.members-a.members);
+  const excluded={members:0,language:0,invalid:0};
+  const mapped=[];
+  for(const item of data.items){
+   const row=mapCatalogItem(item,'');
+   if(!row){if(item?.entity_type==='channel'&&item?.is_private===false&&typeof item.subscribers_count==='number'&&item.subscribers_count<=15000)excluded.members++;else excluded.invalid++;continue;}
+   if(lang&&!mapCatalogItem(item,lang)){excluded.language++;continue;}
+   mapped.push(row);
+  }
+  const rows=[...new Map(mapped.map(x=>[x.username.toLowerCase(),x])).values()].sort((a,b)=>b.members-a.members);
   const hasMore=data.items.length>0&&page*PAGE_SIZE<data.total&&page<MAX_PAGE;
   console.info('catalog search',JSON.stringify({page,total:data.total,scanned:data.items.length,matched:rows.length}));
-  return res.status(200).json({rows,hasMore,nextPage:hasMore?page+1:null,total:data.total,scanned:data.items.length,source:'tgden',incomplete:0});
+  return res.status(200).json({rows,hasMore,nextPage:hasMore?page+1:null,total:data.total,scanned:data.items.length,excluded,truncated:page===MAX_PAGE&&page*PAGE_SIZE<data.total,source:'tgden',incomplete:0});
  }catch(e){console.warn('catalog search failed',e.status??e.name);if(e.status===429){if(/^\d+$/.test(e.retry??''))res.setHeader('Retry-After',e.retry);return res.status(429).json({error:'rate'});}return res.status(502).json({error:'upstream'});}
 }

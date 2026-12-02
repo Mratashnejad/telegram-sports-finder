@@ -16,10 +16,20 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function link(url,label){const a=make('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function render(){shown=[...rows.values()].filter(r=>(!$('likely').checked||['likely','observed'].includes(r.activity))&&(!$('verified').checked||r.activity==='observed')&&(!$('hideBet').checked||r.betting!=='flagged')&&(!$('sampleOnly').checked||r.betting==='sample-clear')).sort((a,b)=>b.members-a.members);$('body').replaceChildren();for(const r of shown){const tr=make('tr'),first=make('td');first.append(link(r.telegramUrl,r.title),make('small','@'+r.username),link(r.sourceUrl,t.source));tr.append(first,make('td',fmt(r.members)),make('td',fmt(r.weekly)),make('td',date(r.lastPostAt)));const activity=make('td',t.activity[r.activity]);activity.className=r.activity;const bet=make('td',t.betting[r.betting]);bet.className=r.betting;const terms=make('td',(r.matchedKeywords??[]).join('، '));terms.className='terms';const audit=make('td');const b=make('button',t.verify);b.disabled=busy;b.onclick=()=>runAudit([r]);audit.append(b);if(r.checkedAt)audit.append(make('small',`${fmt(r.sampleSize)} ${t.sample} / ${fmt(r.observedDays)} ${t.days}`));tr.append(activity,bet,terms,audit);$('body').append(tr);} document.body.dataset.busy=String(busy);$('emptyState').hidden=shown.length>0;$('emptyTitle').textContent=busy?t.emptyBusy:t.empty;$('emptyHint').hidden=busy;$('totalCount').textContent=fmt(rows.size);$('visibleCount').textContent=fmt(shown.length);$('verifiedCount').textContent=fmt([...rows.values()].filter(r=>r.checkedAt).length);$('status').textContent=message||t.statusReady;$('searchStatus').textContent=message||t.statusReady;$('csv').disabled=$('json').disabled=busy||!shown.length;$('next').disabled=busy||!more;$('search').disabled=$('batchStart').disabled=$('reset').disabled=busy;$('stop').disabled=!busy||stop;$('stopScan').disabled=!busy||stop;$('verifyVisible').disabled=busy||!shown.length;}
 for(const id of ['likely','hideBet','verified','sampleOnly'])$(id).addEventListener('change',render);
-async function request(path,params){const r=await fetch(path+'?'+new URLSearchParams(params),{headers:{'x-access-key':$('access').value}});let data;try{data=await r.json();}catch{throw Object.assign(new Error('Invalid response'),{code:'network'});}if(!r.ok)throw Object.assign(new Error(data.error),{code:data.error});return data;}
+async function request(path,params){
+ let r;
+ try{r=await fetch(path+'?'+new URLSearchParams(params),{headers:{'x-access-key':$('access').value},signal:AbortSignal.timeout(30000)});}
+ catch(e){throw Object.assign(new Error('Request did not complete'),{code:e.name==='TimeoutError'?'timeout':'network',cause:e});}
+ let data;
+ try{data=await r.json();}catch{throw Object.assign(new Error('API returned a non-JSON response'),{code:'response',status:r.status});}
+ if(!r.ok)throw Object.assign(new Error('API rejected request'),{code:data.error??'upstream',status:r.status});
+ if(path==='/api/search'&&(!Array.isArray(data.rows)||!Number.isFinite(data.scanned)||!Number.isFinite(data.total)))throw Object.assign(new Error('Invalid search response'),{code:'response',status:r.status});
+ return data;
+}
 function merge(row,q){const key=row.username.toLowerCase(),old=rows.get(key);const merged={...row,matchedKeywords:[...new Set([...(old?.matchedKeywords??[]),q])]};if(old?.checkedAt)Object.assign(merged,{sampleSize:old.sampleSize,observedDays:old.observedDays,flaggedPosts:old.flaggedPosts,checkedAt:old.checkedAt,activity:old.activity==='observed'?'observed':row.activity,betting:old.betting==='flagged'||row.betting==='flagged'?'flagged':old.betting});rows.set(key,merged);}
 async function searchPage(q,lang,n){const data=await request('/api/search',{q,lang,page:String(n)});for(const row of data.rows)merge(row,q);return data;}
-let queue=[],cursor=0,scanned=0,rawTotal=0;
+let queue=[],cursor=0,scanned=0,rawTotal=0,excluded={members:0,language:0,invalid:0},truncated=false;
+const scanSummary=()=>t.catalogScanned+': '+fmt(scanned)+' · '+t.total+': '+fmt(rows.size)+' · '+t.excludedMembers+': '+fmt(excluded.members)+' · '+t.excludedLanguage+': '+fmt(excluded.language);
 async function scanQueue(){
  if(busy||cursor>=queue.length)return;
  busy=true;stop=false;more=true;render();
@@ -30,19 +40,21 @@ async function scanQueue(){
    render();
    const data=await searchPage(task.q,task.lang,task.page);
    scanned+=data.scanned;if(task.page===1)rawTotal+=data.total;
+   for(const key of Object.keys(excluded))excluded[key]+=data.excluded?.[key]??0;
+   truncated||=data.truncated===true;
    const next=followingPage(data,task.page);
    if(next)task.page=next;else cursor++;
-   message=t.catalogScanned+': '+fmt(scanned)+' · '+t.total+': '+fmt(rows.size)+' · '+t.scanProgress+' '+fmt(Math.min(cursor+1,queue.length))+' / '+fmt(queue.length);
+   message=scanSummary()+' · '+t.scanProgress+' '+fmt(Math.min(cursor+1,queue.length))+' / '+fmt(queue.length);
    render();
    if(cursor<queue.length&&!stop)await delay(1200);
   }
-  message=(stop?t.stopped:t.scanComplete)+' · '+t.catalogScanned+': '+fmt(scanned)+' · '+t.total+': '+fmt(rows.size);
- }catch(e){message=(t.errors[e.code]??t.errors.network)+' · '+t.scanPaused+' · '+t.catalogScanned+': '+fmt(scanned)+' · '+t.total+': '+fmt(rows.size);}
+  message=(stop?t.stopped:truncated?t.scanTruncated:t.scanComplete)+' · '+scanSummary();
+ }catch(e){console.error('Search failed',{name:e.name,code:e.code,status:e.status,message:e.message});message=(t.errors[e.code]??t.errors.network)+(e.status?' (HTTP '+e.status+')':'')+' · '+t.scanPaused+' · '+scanSummary();}
  finally{busy=false;more=cursor<queue.length;render();}
 }
 function startPlan(words,lang,clear){
  if(busy||!words.length)return;
- if(clear)rows.clear();queue=words.map(q=>({q,lang,page:1}));cursor=0;scanned=0;rawTotal=0;more=true;return scanQueue();
+ if(clear)rows.clear();queue=words.map(q=>({q,lang,page:1}));cursor=0;scanned=0;rawTotal=0;excluded={members:0,language:0,invalid:0};truncated=false;more=true;return scanQueue();
 }
 async function search(reset){
  if(busy)return;
