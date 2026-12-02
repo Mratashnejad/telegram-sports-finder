@@ -1,0 +1,2 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {findPersian,parseMembers} from '../api/persian.js';
+test('Persian candidates match Persian keywords and live subscriber parser rejects groups',()=>{assert.ok(findPersian('ورزش').length>=10);assert.ok(findPersian('پرسپولیس').length>=2);assert.equal(findPersian('ناموجود').length,0);assert.equal(parseMembers('<div class="tgme_header_counter">414 919 subscribers</div>'),414919);assert.equal(parseMembers('<div class="tgme_page_extra">10 000 members</div>'),null);});
