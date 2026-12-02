@@ -30,6 +30,24 @@ function merge(row,q){const key=row.username.toLowerCase(),old=rows.get(key);con
 async function searchPage(q,lang,n){const data=await request('/api/search',{q,lang,page:String(n)});for(const row of data.rows)merge(row,q);return data;}
 let queue=[],cursor=0,scanned=0,rawTotal=0,excluded={members:0,language:0,invalid:0},truncated=false;
 const scanSummary=()=>t.catalogScanned+': '+fmt(scanned)+' · '+t.total+': '+fmt(rows.size)+' · '+t.excludedMembers+': '+fmt(excluded.members)+' · '+t.excludedLanguage+': '+fmt(excluded.language);
+const sessionKey='telegram-finder-session-v1';
+function saveSession(){
+ try{sessionStorage.setItem(sessionKey,JSON.stringify({version:1,rows:[...rows.values()],queue,cursor,scanned,rawTotal,excluded,truncated,q:$('q').value,lang:$('lang').value}));}catch{ /* Search remains usable if browser storage is full or disabled. */ }
+}
+function restoreSession(){
+ try{
+  const state=JSON.parse(sessionStorage.getItem(sessionKey));
+  if(!state||state.version!==1||!Array.isArray(state.rows)||state.rows.length>10000||!Array.isArray(state.queue)||state.queue.length>1000||!Number.isInteger(state.cursor)||state.cursor<0||state.cursor>state.queue.length)return;
+  const validLanguages=['','fa','en','ru','ar','tr','de','es','fr','hy'];
+  if(!state.queue.every(task=>typeof task.q==='string'&&task.q.trim()&&task.q.length<=100&&validLanguages.includes(task.lang)&&Number.isInteger(task.page)&&task.page>=1&&task.page<=34))return;
+  if(![state.scanned,state.rawTotal,...Object.keys(excluded).map(key=>state.excluded?.[key])].every(value=>Number.isFinite(value)&&value>=0))return;
+  if(!state.rows.every(row=>/^[A-Za-z0-9_]{4,32}$/.test(row.username)&&Number.isFinite(row.members)&&row.members>15000))return;
+  rows=new Map(state.rows.map(row=>[row.username.toLowerCase(),row]));queue=state.queue;cursor=state.cursor;scanned=state.scanned;rawTotal=state.rawTotal;excluded=state.excluded;truncated=state.truncated===true;more=cursor<queue.length;
+  if(typeof state.q==='string')$('q').value=state.q.slice(0,100);
+  if(validLanguages.includes(state.lang))$('lang').value=state.lang;
+  message=t.restored+' · '+scanSummary()+(more?' · '+t.scanPaused:'');
+ }catch{ /* Ignore incomplete or obsolete session data. */ }
+}
 async function scanQueue(){
  if(busy||cursor>=queue.length)return;
  busy=true;stop=false;more=true;render();
@@ -44,6 +62,7 @@ async function scanQueue(){
    truncated||=data.truncated===true;
    const next=followingPage(data,task.page);
    if(next)task.page=next;else cursor++;
+   saveSession();
    message=scanSummary()+' · '+t.scanProgress+' '+fmt(Math.min(cursor+1,queue.length))+' / '+fmt(queue.length);
    render();
    if(cursor<queue.length&&!stop)await delay(1200);
@@ -54,7 +73,7 @@ async function scanQueue(){
 }
 function startPlan(words,lang,clear){
  if(busy||!words.length)return;
- if(clear)rows.clear();queue=words.map(q=>({q,lang,page:1}));cursor=0;scanned=0;rawTotal=0;excluded={members:0,language:0,invalid:0};truncated=false;more=true;return scanQueue();
+ if(clear)rows.clear();queue=words.map(q=>({q,lang,page:1}));cursor=0;scanned=0;rawTotal=0;excluded={members:0,language:0,invalid:0};truncated=false;more=true;saveSession();return scanQueue();
 }
 async function search(reset){
  if(busy)return;
@@ -63,7 +82,7 @@ async function search(reset){
  return startPlan(buildSearchPlan(q,lang,$('expandSearch').checked,keywords),lang,true);
 }
 async function batch(){return startPlan(getWords(),$('lang').value,false);}
-async function runAudit(list){if(busy)return;busy=true;stop=false;let errors=0;try{for(let i=0;i<list.length&&!stop;i++){const r=list[i];message=`${t.audit} ${fmt(i+1)} / ${fmt(list.length)} · @${r.username}`;render();try{const a=await request('/api/audit',{username:r.username});const current=rows.get(r.username.toLowerCase());if(current)rows.set(r.username.toLowerCase(),{...current,...a,activity:a.activity==='observed'?'observed':current.activity==='observed'?'unknown':current.activity,betting:current.betting==='flagged'||a.betting==='flagged'?'flagged':a.betting});}catch(e){errors++;if(e.code==='rate'||e.code==='unauthorized'){message=t.errors[e.code];return;}}if(i<list.length-1&&!stop)await delay(1500);}message=stop?t.stopped:errors?t.verifyPartial:t.count+': '+fmt(rows.size);}finally{busy=false;render();}}
-$('searchForm').addEventListener('submit',e=>{e.preventDefault();search(true);});$('next').addEventListener('click',()=>search(false));$('batchStart').onclick=batch;$('stop').onclick=$('stopScan').onclick=()=>{stop=true;render();};$('verifyVisible').onclick=()=>runAudit(shown.slice(0,10));$('reset').onclick=()=>{rows.clear();more=false;current=null;queue=[];cursor=0;scanned=0;rawTotal=0;message=t.statusReady;render();};
+async function runAudit(list){if(busy)return;if(!list.length){message=t.allAudited;render();return;}busy=true;stop=false;let errors=0;try{for(let i=0;i<list.length&&!stop;i++){const r=list[i];message=`${t.audit} ${fmt(i+1)} / ${fmt(list.length)} · @${r.username}`;render();try{const a=await request('/api/audit',{username:r.username});const current=rows.get(r.username.toLowerCase());if(current)rows.set(r.username.toLowerCase(),{...current,...a,activity:a.activity==='observed'?'observed':current.activity==='observed'?'unknown':current.activity,betting:current.betting==='flagged'||a.betting==='flagged'?'flagged':a.betting});}catch(e){errors++;if(e.code==='rate'||e.code==='unauthorized'){message=t.errors[e.code];return;}}if(i<list.length-1&&!stop)await delay(1500);}message=stop?t.stopped:errors?t.verifyPartial:t.count+': '+fmt(rows.size);}finally{saveSession();busy=false;render();}}
+$('searchForm').addEventListener('submit',e=>{e.preventDefault();search(true);});$('next').addEventListener('click',()=>search(false));$('batchStart').onclick=batch;$('stop').onclick=$('stopScan').onclick=()=>{stop=true;render();};$('verifyVisible').onclick=()=>runAudit(shown.filter(row=>!row.checkedAt).slice(0,10));$('reset').onclick=()=>{rows.clear();more=false;current=null;queue=[];cursor=0;scanned=0;rawTotal=0;excluded={members:0,language:0,invalid:0};truncated=false;saveSession();message=t.statusReady;render();};
 function download(name,content,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=make('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-$('json').addEventListener('click',()=>download('channels.json',JSON.stringify(shown,null,2),'application/json'));$('csv').addEventListener('click',()=>download('channels.csv',csv(shown),'text/csv;charset=utf-8'));render();
+$('json').addEventListener('click',()=>download('channels.json',JSON.stringify(shown,null,2),'application/json'));$('csv').addEventListener('click',()=>download('channels.csv',csv(shown),'text/csv;charset=utf-8'));restoreSession();render();
