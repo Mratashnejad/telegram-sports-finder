@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {channelRow,csv,bettingSignal} from '../public/model.js';
+const c={username:'sports_news',title:'ورزش',members:15001,type:'channel'};const now=Date.parse('2026-12-03T00:00:00Z');
+test('strict member limit and channel type',()=>{assert.equal(channelRow({...c,members:15000},null),null);assert.equal(channelRow({...c,type:'group'},null),null);assert.ok(channelRow(c,null));});
+test('daily proxy, stale and missing statistics',()=>{const s={postsPerWeek:7,lastPostAt:'2026-12-02T22:00:00Z',statsUpdatedAt:'2026-12-02T23:00:00Z'};assert.equal(channelRow(c,s,now).activity,'likely');assert.equal(channelRow(c,{...s,postsPerWeek:6},now).activity,'low');assert.equal(channelRow(c,{...s,statsUpdatedAt:null},now).activity,'unknown');assert.equal(channelRow(c,null,now).activity,'unknown');});
+test('betting flags distinguish unknown',()=>{assert.ok(bettingSignal({title:'شرط‌بندي فوتبال'}));assert.ok(bettingSignal({description:'1xBet bonus'}));assert.equal(channelRow(c,null).betting,'unverified');});
+test('CSV injection and unsafe handles',()=>{assert.ok(csv([{title:'=1+1'}]).includes("'=1+1"));assert.equal(channelRow({...c,username:'../../bad'},null),null);});
