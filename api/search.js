@@ -1,17 +1,17 @@
-import { timingSafeEqual } from 'node:crypto';
-import { channelRow } from '../public/model.js';
-import {searchPersian} from '../lib/persian.js';
-const base='https://telegramchannels.io/api/v1';
-const cache=new Map();
-const ttl=10*60_000;
-class UpstreamError extends Error { constructor(status,retry){super('Directory request failed');this.status=status;this.retry=retry;} }
-async function get(path){
- const hit=cache.get(path); if(hit && Date.now()-hit.at<ttl)return hit.data;
- const response=await fetch(base+path,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(8000)});
- if(!response.ok)throw new UpstreamError(response.status,response.headers.get('Retry-After'));
- const data=await response.json(); if(cache.size>=400)cache.delete(cache.keys().next().value);cache.set(path,{at:Date.now(),data});return data;
-}
+import {timingSafeEqual} from 'node:crypto';
+import {mapCatalogItem,PAGE_SIZE,MAX_PAGE} from '../lib/catalog.js';
+const cache=new Map(),TTL=5*60_000;
 export function authorized(req){const key=process.env.APP_ACCESS_KEY;if(!key)return !process.env.VERCEL_ENV||process.env.VERCEL_ENV==='development';const supplied=Buffer.from(String(req.headers['x-access-key']??''));const expected=Buffer.from(key);return supplied.length===expected.length&&timingSafeEqual(supplied,expected);}
+async function catalog(q,page){
+ const url='https://tgden.com/api/catalog?'+new URLSearchParams({q,type:'channel',limit:String(PAGE_SIZE),offset:String((page-1)*PAGE_SIZE)});
+ const hit=cache.get(url);if(hit&&Date.now()-hit.at<TTL)return hit.data;
+ const response=await fetch(url,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(18000)});
+ if(!response.ok)throw Object.assign(new Error('Catalog HTTP error'),{status:response.status,retry:response.headers.get('Retry-After')});
+ const data=await response.json();
+ if(!Array.isArray(data.items)||data.isDemo===true||typeof data.total!=='number'||!Number.isFinite(data.total)||data.total<0)throw new Error('Invalid catalog response');
+ if(cache.size>=200)cache.delete(cache.keys().next().value);
+ cache.set(url,{at:Date.now(),data});return data;
+}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({error:'method'});}
@@ -19,18 +19,12 @@ export default async function handler(req,res){
  const q=typeof req.query.q==='string'?req.query.q.trim():'';
  const lang=typeof req.query.lang==='string'?req.query.lang:'';
  const page=Number(req.query.page??1);
- if(!q||q.length>100||!['','fa','en','ru','ar','tr','de','es','fr','hy'].includes(lang)||!Number.isInteger(page)||page<1||page>10)return res.status(400).json({error:'invalid'});
- if(lang==='fa'||(!lang&&/[\u0600-\u06ff]/u.test(q))){try{const result=await searchPersian(q,page);console.info('search',JSON.stringify({source:result.source,candidates:result.candidateCount,rows:result.rows.length,incomplete:result.incomplete}));return res.status(200).json(result);}catch(e){console.warn('persian search failed',e.name);return res.status(502).json({error:'upstream'});}}
- const query=new URLSearchParams({q,type:'channel',min_members:'15001',sort:'members',perPage:'10',page:String(page)});if(lang)query.set('language',lang);
+ if(!q||q.length>100||!['','fa','en','ru','ar','tr','de','es','fr','hy'].includes(lang)||!Number.isInteger(page)||page<1||page>MAX_PAGE)return res.status(400).json({error:'invalid'});
  try{
-  const data=await get('/channels?'+query);if(!Array.isArray(data.channels))throw new Error('Unexpected directory schema');
-  const candidates=[...new Map(data.channels.filter(c=>channelRow(c,null)).map(c=>[c.username.toLowerCase(),c])).values()].slice(0,10);
-  const rows=[];let incomplete=0;
-  for(let i=0;i<candidates.length;i+=3){
-   const chunk=await Promise.allSettled(candidates.slice(i,i+3).map(async c=>{const detail=await get('/channels/'+encodeURIComponent('@'+c.username.replace(/^@/,'')));return channelRow(detail.channel??c,detail.stats);}));
-   for(let j=0;j<chunk.length;j++){const result=chunk[j];if(result.status==='fulfilled'){if(result.value)rows.push(result.value);}else{incomplete++;const fallback=channelRow(candidates[i+j],null);if(fallback)rows.push(fallback);}}
-   const limited=chunk.find(r=>r.status==='rejected'&&r.reason?.status===429);if(limited){for(const c of candidates.slice(i+3)){const row=channelRow(c,null);if(row)rows.push(row);incomplete++;}return res.status(200).json({rows,incomplete,limited:true,retryAfter:limited.reason.retry,hasMore:(data.hasMore??data.channels.length===10)&&page<10});}
-  }
-  return res.status(200).json({rows,incomplete,hasMore:(data.hasMore??data.channels.length===10)&&page<10});
- }catch(e){console.warn('directory search failed',e.status??e.name);if(e.status===429){if(/^\d+$/.test(e.retry??''))res.setHeader('Retry-After',e.retry);return res.status(429).json({error:'rate',retryAfter:e.retry});}return res.status(502).json({error:'upstream'});}
+  const data=await catalog(q,page);
+  const rows=[...new Map(data.items.map(x=>mapCatalogItem(x,lang)).filter(Boolean).map(x=>[x.username.toLowerCase(),x])).values()].sort((a,b)=>b.members-a.members);
+  const hasMore=data.items.length>0&&page*PAGE_SIZE<data.total&&page<MAX_PAGE;
+  console.info('catalog search',JSON.stringify({page,total:data.total,scanned:data.items.length,matched:rows.length}));
+  return res.status(200).json({rows,hasMore,nextPage:hasMore?page+1:null,total:data.total,scanned:data.items.length,source:'tgden',incomplete:0});
+ }catch(e){console.warn('catalog search failed',e.status??e.name);if(e.status===429){if(/^\d+$/.test(e.retry??''))res.setHeader('Retry-After',e.retry);return res.status(429).json({error:'rate'});}return res.status(502).json({error:'upstream'});}
 }

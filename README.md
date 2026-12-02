@@ -19,3 +19,6 @@ Use a new project and a hosting plan compatible with your usage. Configure `APP_
 - Automated tests cover membership filtering, activity calculations, sample date handling, betting patterns, CSV escaping and mocked API behavior. Live network integration and actual Vercel deployment remain unverified. Local static HTTP response and API validation have been smoke-tested.
 
 Provider documentation: https://telegramchannels.io/developers
+
+## General search (v0.5)
+The search now queries the documented tgden REST catalog for any topic, in any supported script. Each page scans up to 30 indexed records, applies the public-channel, >15,000 subscriber and selected language filters, and returns the raw count separately. A maximum of 34 pages is available. Indexed counts and average posts/day are estimates; public Telegram previews remain an optional separate audit. No Telegram user credentials are required. The index does not cover all Telegram channels. Provider docs: https://glama.ai/mcp/servers/JustJuice55/tgden-api
