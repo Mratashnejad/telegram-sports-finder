@@ -5,7 +5,7 @@
 <title>Sports Finder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=6"><script type="module" src="/app.js?v=6"></script>
+<link rel="stylesheet" href="/style.css?v=6"><script type="module" src="/app.js?v=7"></script>
 </head>
 <body>
 <div class="shell">
@@ -39,7 +39,7 @@
     <details class="batch"><summary id="batchTitle"></summary><p id="batchHint" class="note"></p><label for="batchWords" id="batchLabel"></label><textarea id="batchWords" rows="4" maxlength="1200"></textarea><div class="toolbar"><button id="batchStart" class="primary" type="button"></button><button id="stop" type="button" disabled></button></div></details>
   </section>
   <section class="panel results" id="results">
-    <div class="panel-heading results-heading"><span class="heading-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span><div><h2 data-i18n="navResults"></h2><p data-i18n="resultHint"></p></div><div class="export-actions"><button id="csv" disabled></button><button id="json" disabled></button></div></div>
+    <div class="panel-heading results-heading"><span class="heading-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span><div><h2 data-i18n="navResults"></h2><p data-i18n="resultHint"></p></div><div class="export-actions"><button id="excel" disabled></button><button id="csv" disabled></button><button id="json" disabled></button></div></div>
     <div class="filter-block"><div class="filter-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/><circle cx="8" cy="7" r="1" fill="currentColor"/><circle cx="15" cy="12" r="1" fill="currentColor"/></svg><strong data-i18n="filterTitle"></strong></div><div class="toolbar filters">
       <label><input id="likely" type="checkbox"><span id="likelyLabel"></span></label><label><input id="verified" type="checkbox"><span id="verifiedFilter"></span></label><label><input id="hideBet" type="checkbox" checked><span id="hideBetLabel"></span></label><label><input id="sampleOnly" type="checkbox"><span id="sampleFilter"></span></label>
     </div></div>
